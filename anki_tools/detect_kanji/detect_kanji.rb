@@ -75,11 +75,11 @@ end
 
 puts "Found #{target_kanji.size} unique kanji in deck '#{TARGET_DECK}'."
 
-# 2. Get all existing Kanji cards and map each kanji to its deck
+# 2. Get all existing Kanji cards and map each kanji -> { deck_name, note_id }
 kanji_query = %Q(note:"#{KANJI_CARD_TYPE}")
 existing_kanji_ids = anki_request(:findNotes, query: kanji_query)
 
-kanji_deck_map = {} # Maps kanji -> deck_name
+kanji_info_map = {} # Maps kanji -> { deck: "...", note_id: 12345 }
 if existing_kanji_ids.any?
   kanji_notes = anki_request(:notesInfo, notes: existing_kanji_ids)
 
@@ -93,16 +93,17 @@ if existing_kanji_ids.any?
     val = note.dig("fields", KANJI_CARD_FIELD, "value")&.strip
     next if val.nil? || val.empty?
 
-    deck_name = card_deck_lookup[note["noteId"]] || "Unknown Deck"
+    note_id   = note["noteId"]
+    deck_name = card_deck_lookup[note_id] || "Unknown Deck"
 
-    # Store the deck (prioritize target deck if it exists in multiple places)
-    if !kanji_deck_map.key?(val) || deck_name == TARGET_DECK
-      kanji_deck_map[val] = deck_name
+    # Store info (prioritize target deck if it exists in multiple places)
+    if !kanji_info_map.key?(val) || deck_name == TARGET_DECK
+      kanji_info_map[val] = { deck: deck_name, note_id: note_id }
     end
   end
 end
 
-puts "Found #{kanji_deck_map.size} existing kanji cards across all decks."
+puts "Found #{kanji_info_map.size} existing kanji cards across all decks."
 
 # 3. Load skip list
 skip_list = load_skip_list
@@ -111,9 +112,9 @@ puts "Loaded #{skip_list.size} kanji from #{YAML_FILE_PATH} to skip."
 # 4. Filter kanji:
 # - Completely covered in TARGET_DECK -> drop from review
 # - Marked as skip -> drop from review
-# - Missing from TARGET_DECK (either in another deck or totally missing) -> review list
+# - Missing from TARGET_DECK -> review list
 kanji_to_review = target_kanji.reject do |kanji|
-  skip_list.include?(kanji) || kanji_deck_map[kanji] == TARGET_DECK
+  skip_list.include?(kanji) || kanji_info_map.dig(kanji, :deck) == TARGET_DECK
 end
 
 if kanji_to_review.empty?
@@ -125,15 +126,22 @@ puts "\n=========================================="
 puts "  Kanji Review List (#{kanji_to_review.size} needing attention)"
 puts "=========================================="
 
-# 5. Display findings and offer skip options
+# 5. Display findings and offer search query strings
 kanji_to_review.each_with_index do |kanji, idx|
-  existing_deck = kanji_deck_map[kanji]
+  info = kanji_info_map[kanji]
 
   puts "\n[#{idx + 1}/#{kanji_to_review.size}] Kanji: #{kanji}"
-  if existing_deck
-    puts "  Status: Found in existing deck -> '#{existing_deck}'"
+
+  if info
+    deck_name = info[:deck]
+    note_id   = info[:note_id]
+
+    puts "  Status     : Found in existing deck -> '#{deck_name}'"
+    puts "  Anki Search: nid:#{note_id}"
+    puts "  Alt Search : deck:\"#{deck_name}\" note:\"#{KANJI_CARD_TYPE}\" \"#{KANJI_CARD_FIELD}:#{kanji}\""
   else
-    puts "  Status: Not found in any Anki deck"
+    puts "  Status     : Not found in any Anki deck"
+    puts "  Anki Search: deck:\"#{TARGET_DECK}\" \"#{TARGET_CARD_FIELD}:*#{kanji}*\""
   end
 
   print "  Skip this kanji in the future? (y/N): "
