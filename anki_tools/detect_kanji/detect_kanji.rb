@@ -10,7 +10,7 @@ ANKI_URL          = "http://127.0.0.1:8765"
 YAML_FILE_PATH    = "kanji_skip_list.yml"
 
 TARGET_DECK       = "Japanese 2026"
-TARGET_CARD_TYPES = ["Japanese 2022 Word Card", "Japanese 2022 Sentence Card"]
+TARGET_CARD_TYPES = ["Japanese 2022 Word Card", "Japanese 2022 Sentence Card", "Japanese 2026 Word Note"]
 TARGET_CARD_FIELD = "Kanji Diagram Source"
 
 KANJI_CARD_TYPE   = "Japanese Kanji Note"
