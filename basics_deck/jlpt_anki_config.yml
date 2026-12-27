@@ -1,0 +1,29 @@
+# Paths are relative to the directory from which the script is run.
+yaml_file: ./jlpt-n5-n4-n3-kana-flagged.yaml
+plan_log: ./jlpt_anki_plan.jsonl
+
+anki_connect_url: http://127.0.0.1:8765
+
+# Every target note type can search one or more fields.
+# Add/remove note types and fields to match your Anki collection.
+target_note_types:
+  - name: Japanese Vocabulary
+    fields:
+      - Expression
+      - Reading
+  - name: Basic
+    fields:
+      - Front
+
+output_deck: "Japanese::2027"
+output_note_type: "Japanese Vocabulary"
+
+# Mapping direction: Anki output field name -> YAML vocabulary key.
+output_fields:
+  Expression: kanji
+  Reading: reading
+  JLPT: level
+
+tags:
+  chosen: "jlpt_2027_chosen"
+  placeholder: "jlpt_2027_placeholder"
