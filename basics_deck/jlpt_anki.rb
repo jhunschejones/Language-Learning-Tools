@@ -22,7 +22,7 @@ require "fileutils"
 require "tempfile"
 require "time"
 
-DEFAULT_CONFIG = "jlpt_anki_config.yml"
+DEFAULT_CONFIG = "./jlpt-n5-n4-n3.yaml"
 
 class AnkiConnect
   def initialize(url)
@@ -67,9 +67,10 @@ def anki_query_escape(value)
 end
 
 def search_query(note_type, field, term)
-  # Anki search syntax: note:NoteType field:FieldName:value
-  # Search results are subsequently checked against the actual note field.
-  %(note:"#{anki_query_escape(note_type)}" field:"#{anki_query_escape(field)}":#{anki_query_escape(term)})
+  note_filter = %(note:"#{anki_query_escape(note_type)}")
+  field_search = %("#{anki_query_escape(field)}:*#{anki_query_escape(term)}*")
+
+  "#{note_filter} #{field_search}"
 end
 
 def append_plan_log(path, record)
