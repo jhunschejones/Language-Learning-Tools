@@ -208,6 +208,7 @@ begin
       end
     end
     matches.uniq! { |m| m["note_id"] }
+    matches.sort_by! { |m| m["note_id"].to_i }
 
     chosen_note = nil
     skipped_note_ids = []
