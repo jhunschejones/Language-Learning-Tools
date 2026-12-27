@@ -27,6 +27,62 @@ require "time"
 
 DEFAULT_CONFIG = "./jlpt_anki_config.yml"
 
+# ---------------------------------------------------------------------------
+# Terminal colors
+# ---------------------------------------------------------------------------
+
+COLORS_ENABLED = STDOUT.tty? && ENV["NO_COLOR"].nil?
+
+def colorize(text, color)
+  return text.to_s unless COLORS_ENABLED
+
+  codes = {
+    red: 31,
+    green: 32,
+    yellow: 33,
+    blue: 34,
+    magenta: 35,
+    cyan: 36,
+    dim: 2,
+    bold: 1
+  }
+
+  code = codes.fetch(color)
+  "\e[#{code}m#{text}\e[0m"
+end
+
+def success(text)
+  colorize(text, :green)
+end
+
+def warning(text)
+  colorize(text, :yellow)
+end
+
+def error(text)
+  colorize(text, :red)
+end
+
+def heading(text)
+  colorize(text, :bold).then { |value| colorize(value, :cyan) }
+end
+
+def info(text)
+  colorize(text, :blue)
+end
+
+def muted(text)
+  colorize(text, :dim)
+end
+
+def highlight(text)
+  colorize(text, :bold)
+end
+
+# ---------------------------------------------------------------------------
+# AnkiConnect
+# ---------------------------------------------------------------------------
+
 class AnkiConnect
   def initialize(url)
     @uri = URI(url)
@@ -59,6 +115,10 @@ class AnkiConnect
     raise "Could not reach AnkiConnect at #{@uri}: #{e.message}"
   end
 end
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
 
 def normalize_text(value)
   value.to_s
@@ -100,14 +160,14 @@ end
 
 def prompt_choice(prompt, allowed)
   loop do
-    print prompt
+    print warning(prompt)
     answer = STDIN.gets
     return "q" if answer.nil?
 
     answer = answer.strip.downcase
     return answer if allowed.include?(answer)
 
-    puts "Please enter: #{allowed.join('/')}."
+    puts error("Please enter: #{allowed.join('/')}.")
   end
 end
 
@@ -143,6 +203,10 @@ def load_config(path)
   config
 end
 
+# ---------------------------------------------------------------------------
+# Command-line options
+# ---------------------------------------------------------------------------
+
 options = { mode: nil, config: DEFAULT_CONFIG }
 
 OptionParser.new do |opts|
@@ -158,9 +222,13 @@ OptionParser.new do |opts|
 end.parse!
 
 unless options[:mode]
-  warn "Please specify --mode plan or --mode apply."
+  warn error("Please specify --mode plan or --mode apply.")
   exit 2
 end
+
+# ---------------------------------------------------------------------------
+# Main
+# ---------------------------------------------------------------------------
 
 begin
   # Load configuration and vocabulary once.
@@ -183,10 +251,11 @@ begin
     config.fetch("anki_connect_url", "http://127.0.0.1:8765")
   )
 
-  puts "Mode: #{mode.upcase}"
-  puts "Vocabulary entries: #{words.length}"
-  puts "YAML: #{yaml_path}"
-  puts "Plan log: #{plan_log}"
+  puts heading("JLPT Anki Helper")
+  puts "#{highlight('Mode:')} #{mode == 'apply' ? warning(mode.upcase) : info(mode.upcase)}"
+  puts "#{highlight('Vocabulary entries:')} #{words.length}"
+  puts "#{highlight('YAML:')} #{muted(yaml_path)}"
+  puts "#{highlight('Plan log:')} #{muted(plan_log)}"
   puts
 
   # Validate Anki note types and fields before processing entries.
@@ -246,8 +315,10 @@ begin
 
     term = word["usually_kana"] ? word.fetch("reading") : word.fetch("kanji")
 
-    puts "\n[#{index + 1}/#{words.length}] #{word['kanji']} (#{word['reading']}) — #{word['level']}"
-    puts "Search term: #{term}"
+    puts
+    puts heading("[#{index + 1}/#{words.length}] #{word['kanji']} (#{word['reading']})")
+    puts muted("Level: #{word['level']}")
+    puts info("Search term: #{term}")
 
     matches = []
 
@@ -288,8 +359,9 @@ begin
     skipped_note_ids = []
 
     matches.each_with_index do |match, match_index|
-      puts "\nMatch #{match_index + 1}/#{matches.length}"
-      puts "Anki Browser search: #{note_browser_hint(match['note_id'])}"
+      puts
+      puts heading("Match #{match_index + 1}/#{matches.length}")
+      puts info("Anki Browser search: #{note_browser_hint(match['note_id'])}")
       pp(match)
 
       choice = prompt_choice(
@@ -298,7 +370,7 @@ begin
       )
 
       if choice == "q"
-        puts "Stopped by user."
+        puts muted("Stopped by user.")
         exit 0
       elsif choice == "y"
         note_id = match["note_id"].to_s
@@ -315,12 +387,13 @@ begin
         end
 
         unless existing_assignments.empty?
-          puts "\nWARNING: This note is already assigned to:"
+          puts
+          puts warning("WARNING: This note is already assigned to:")
 
           existing_assignments.each do |assignment|
             existing_word = assignment["word"]
 
-            puts "  #{existing_word['kanji']} (#{existing_word['reading']}) — #{existing_word['level']}"
+            puts "  #{colorize(existing_word['kanji'], :cyan)} (#{existing_word['reading']}) — #{muted(existing_word['level'])}"
           end
 
           reuse_choice = prompt_choice(
@@ -329,7 +402,7 @@ begin
           )
 
           if reuse_choice == "q"
-            puts "Stopped by user."
+            puts muted("Stopped by user.")
             exit 0
           elsif reuse_choice == "n"
             skipped_note_ids << match["note_id"]
@@ -390,9 +463,9 @@ begin
 
         atomic_yaml_write(yaml_path, vocabulary_data)
 
-        puts "Moved note #{note_id} to #{config['output_deck']} and updated YAML."
+        puts success("Moved note #{note_id} to #{config['output_deck']} and updated YAML.")
       else
-        puts "PLAN: would move note #{note_id}, add tag #{config['tags']['chosen']}, and set note_id."
+        puts info("PLAN: would move note #{note_id}, add tag #{config['tags']['chosen']}, and set note_id.")
       end
     else
       output_fields = {}
@@ -419,9 +492,9 @@ begin
         word["note_id"] = note_id
         atomic_yaml_write(yaml_path, vocabulary_data)
 
-        puts "Created placeholder note #{note_id} and updated YAML."
+        puts success("Created placeholder note #{note_id} and updated YAML.")
       else
-        puts "PLAN: would create note:"
+        puts heading("PLAN: would create note:")
         pp(
           "deck" => config.fetch("output_deck"),
           "note_type" => config.fetch("output_note_type"),
@@ -434,13 +507,15 @@ begin
     append_plan_log(plan_log, record)
   end
 
-  puts "\nFinished."
+  puts
+  puts success("Finished.")
 
 rescue KeyError => e
-  warn "Configuration or YAML is missing a required key: #{e.message}"
+  warn error("Configuration or YAML is missing a required key: #{e.message}")
   exit 1
 
 rescue StandardError => e
-  warn "\nERROR: #{e.class}: #{e.message}"
+  warn
+  warn error("ERROR: #{e.class}: #{e.message}")
   exit 1
 end
